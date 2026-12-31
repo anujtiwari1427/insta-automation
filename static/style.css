@@ -567,3 +567,14 @@ output {
     transition: none !important;
   }
 }
+
+.hero .instagram {
+  background: #872354;
+  background: linear-gradient(110deg, #a82d38, #a7236c 54%, #663599);
+  box-shadow: 0 6px 18px #75124522;
+  max-width: 100%;
+  gap: 10px;
+  padding-inline: 15px;
+  font-size: clamp(14px, 4vw, 16px);
+}
+.instagram:hover { filter: brightness(1.1); }

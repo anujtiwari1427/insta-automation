@@ -1,4 +1,4 @@
-import secrets, re, json
+import secrets, re, json, time
 from flask import render_template, flash
 from werkzeug.exceptions import HTTPException
 from urllib.parse import urlsplit
@@ -32,6 +32,7 @@ app.secret_key = SECRET_KEY
 app.config.update(
     SESSION_COOKIE_SECURE=BASE_URL.startswith("https"),
     SESSION_COOKIE_HTTPONLY=True,
+    PERMANENT_SESSION_LIFETIME=dt.timedelta(days=7),
     SESSION_COOKIE_SAMESITE="Lax",
 )
 # ---------- DB (SQLite in /tmp for Vercel, Postgres via DATABASE_URL) ----------
@@ -104,7 +105,9 @@ def guard():
     ):
         return
     if not ready:
-        abort(503, "Complete Instagram and storage setup first.")
+        if request.endpoint in ("login", "callback"):
+            return render_template("home.html", pending=True, ready=False), 503
+        abort(503, "Instagram connection is pending. Please try again later.")
     if request.method == "POST" and request.endpoint != "webhook":
         if not session.get("csrf") or request.form.get("csrf") != session["csrf"]:
             abort(403)
@@ -200,6 +203,7 @@ def legal():
 @app.get("/login")
 def login():
     session["state"] = secrets.token_urlsafe()
+    session["login_started"] = int(time.time())
     return redirect(
         "https://www.instagram.com/oauth/authorize?"
         + urlencode(
@@ -210,6 +214,7 @@ def login():
                 scope=SCOPES,
                 state=session["state"],
                 enable_fb_login=0,
+                force_authentication=1 if request.args.get("switch") == "1" else 0,
             )
         )
     )
@@ -218,7 +223,10 @@ def login():
 @app.get("/callback")
 def callback():
     state = session.pop("state", None)
-    if not state or state != request.args.get("state") or not request.args.get("code"):
+    started = session.pop("login_started", 0)
+    if not state or state != request.args.get("state") or time.time() - started > 600:
+        abort(400, "Sign-in expired. Start again in the same browser.")
+    if request.args.get("error") or not request.args.get("code"):
         abort(400, "Login cancelled or expired. Connect again.")
     short = graph(
         "https://api.instagram.com/oauth/access_token",
@@ -244,7 +252,7 @@ def callback():
     if not tok:
         abort(400, "Token exchange failed. Check Instagram app credentials.")
     p = graph("me", tok, params={"fields": "user_id,username"})
-    if not p.get("user_id"):
+    if not p.get("user_id") or not p.get("username"):
         abort(400, "Check professional account permissions.")
     i = str(p["user_id"])
     if not graph(
@@ -266,6 +274,7 @@ def callback():
     )
     session.clear()
     session.update(ig=i, csrf=secrets.token_urlsafe())
+    session.permanent = True
     return redirect("/dashboard")
 
 

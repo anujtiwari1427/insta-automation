@@ -153,3 +153,28 @@ class Studio(unittest.TestCase):
             a.dec(a.q("select token from accounts where ig_id='3'", True)["token"]),
             "long",
         )
+
+    def test_instagram_only(self):
+        from urllib.parse import urlsplit, parse_qs
+
+        self.c.post("/logout", data={"csrf": "x"})
+        self.assertIn(b"Continue with Instagram", self.c.get("/").data)
+        link = urlsplit(self.c.get("/login?switch=1").location)
+        self.assertEqual(link.hostname, "www.instagram.com")
+        params = parse_qs(link.query)
+        self.assertEqual(params["enable_fb_login"], ["0"])
+        self.assertEqual(params["force_authentication"], ["1"])
+        self.assertEqual(params["redirect_uri"], [a.BASE_URL + "/callback"])
+        with self.c.session_transaction() as s:
+            s["login_started"] = 1
+        self.assertEqual(
+            self.c.get("/callback?code=x&state=" + params["state"][0]).status_code, 400
+        )
+        self.graph.assert_not_called()
+
+    def test_setup_pending(self):
+        with patch.object(a, "ready", False):
+            r = self.c.get("/login")
+            self.assertEqual(r.status_code, 503)
+            self.assertIn(b"Connection pending", r.data)
+            self.graph.assert_not_called()
