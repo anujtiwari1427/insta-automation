@@ -4,3 +4,6 @@ apscheduler
 sqlalchemy
 cryptography
 python-dotenv
+
+gunicorn
+psycopg2-binary

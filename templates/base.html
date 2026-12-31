@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay · Instagram automation</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+{% macro icon(name) %}<svg aria-hidden="true"><use href="/static/icons.svg#{{name}}"/></svg>{% endmacro %}
+{% macro brand() %}<a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ef603b"/><path fill="white" d="M8 20 22 8h10L18 20l14 12H22z"/><circle cx="28" cy="20" r="4" fill="#fff"/></svg>Relay</a>{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+<body>
+{% for m in get_flashed_messages() %}<div class="notice" role="status">{{m}}</div>{% endfor %}
+{% block content %}{% endblock %}
+</body></html>

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+{% set nav={'overview':('layout-dashboard','Overview'),'rules':('workflow','Rules'),'inbox':('message-circle','Comments'),'planner':('calendar-days','Planner'),'account':('user-round','Account')} %}
+{% if tab not in nav %}{% set tab='overview' %}{% endif %}
+{% macro media() %}<label>Post<select name="media_id"><option value="">All posts</option>{% if edit.media_id and edit.media_id not in feed|map(attribute="media_id")|list %}<option selected>{{edit.media_id}}</option>{% endif %}{% for p in feed %}<option value="{{p.media_id}}" {{'selected' if edit.media_id==p.media_id}}>{{p.caption[:48] or p.media_id}}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro action(url,label,confirm=False) %}<form action="{{url}}" method="post" {% if confirm %}data-confirm="{{confirm}}"{% endif %}>{{csrf()}}<button class="soft">{{label}}</button></form>{% endmacro %}
+<div class="workspace">
+<aside>{{brand()}}<nav>{% for key,(ico,title) in nav.items() %}<a href="?tab={{key}}" {% if key==tab %}aria-current="page"{% endif %}>{{icon(ico)}}{{title}}</a>{% endfor %}</nav><a class="profile" href="?tab=account"><strong>{{user.username[:1]|upper}}</strong>@{{user.username}}</a></aside>
+<main>
+<header><div><small>Instagram / @{{user.username}}</small><h1>{{nav[tab][1]}}</h1></div>
+{% if tab=='overview' %}<a class="btn" href="?tab=rules#editor">{{icon('plus')}} New rule</a>
+{% elif tab in ['inbox','rules'] %}{{action('/api/sync','Sync posts')}}
+{% elif tab=='account' %}{{action('/logout','Sign out')}}{% endif %}</header>
+{% if tab=='overview' %}
+<div class="tiles">{% for label,n,ico in [('Active rules',rules|selectattr('active')|list|length,'workflow'),('Replies · 7d',counts[0],'message-circle'),('DMs · 7d',counts[1],'send'),('Errors · 7d',counts[2],'circle-alert')] %}<section class="card"><div class="between">{{label}}{{icon(ico)}}</div><strong>{{n}}</strong></section>{% endfor %}</div>
+<div class="grid"><section class="card"><h2>Responses</h2><small>Public replies and DMs · Last 7 days, UTC</small>
+<div class="chart">{% for day,n in chart %}<div><b>{{n}}</b><div style="height:{{110*n/peak}}px"></div>{{day}}</div>{% endfor %}</div></section>
+<section class="card dark"><h2>{{icon('zap')}} Top keywords</h2>{% for t in top %}<div class="row between">{{t.keyword}} <b>{{t.n}}</b></div>{% else %}<p>See which words triggered the most replies and DMs.</p><a href="?tab=rules#editor" class="btn">Build a rule {{icon('arrow-up-right')}}</a>{% endfor %}</section></div>
+<section class="card"><div class="between"><h2>Activity</h2><a href="/export.csv">{{icon('download')}} CSV</a></div>
+{% for l in logs %}<div class="row"><span class="pill {{'bad' if l.kind=='Error'}}">{{l.kind}}</span> {{l.msg}} {% if l.keyword %} · {{l.keyword}}{% endif %}<small><time>{{l.ts}}</time></small></div>{% else %}<p>No deliveries yet. Preview tests and imported comments stay out of your totals.</p>{% endfor %}</section>
+{% elif tab=='rules' %}
+<div class="grid"><section>
+{% for r in rules %}<article class="card"><div class="between"><h2>{{r.keyword}}</h2><span class="pill">{{'Active' if r.active else 'Paused'}}</span></div><small>{{r.media_id or 'All posts'}} · {{'Public reply' if r.comment_reply}} {{'+ DM' if r.dm_text}}</small><p>{{r.comment_reply or r.dm_text}}</p>
+<div class="line"><a href="?tab=rules&edit={{r.id}}#editor">Edit</a>{{action('/rules/'~r.id~'/toggle','Pause' if r.active else 'Resume')}}{{action('/rules/'~r.id~'/delete','Delete','Delete this rule?')}}</div></article>
+{% else %}<div class="card dark"><h2>Your first rule</h2><p>Choose a word like “guide” and add a response. Sync posts to target a specific post.</p></div>{% endfor %}
+<form id="tester" class="card" action="/api/simulate" method="post">{{csrf()}}<h2>{{icon('play')}} Test a comment</h2><small>Saved active rules only. Nothing will be sent.</small>{{media()}}<label>Comment<input required name="body" placeholder="Send the guide please"></label><button class="soft">Preview result</button><output aria-live="polite"></output></form></section>
+<form class="card" id="editor" method="post" action="/rules">{{csrf()}}<input type="hidden" name="id" value="{{edit.id}}"><h2>{{'Edit' if edit else 'New'}} rule</h2>
+<label>Keywords<input required name="keyword" maxlength="200" value="{{edit.keyword}}" placeholder="guide, checklist"></label><small>Separate words or phrases with commas.</small>{{media()}}
+<label>Public reply<textarea name="comment_reply" maxlength="900" placeholder="Thanks {username}!">{{edit.comment_reply}}</textarea></label>
+<label>Private message<textarea name="dm_text" maxlength="900" placeholder="Here’s your guide…">{{edit.dm_text}}</textarea></label>
+<p class="hint">Add at least one response. Each line is a separate variant. Use {username} for personalization. All-post rules also match incoming DMs. One DM attempt per person per 24 hours.</p>
+<button>{{'Save changes' if edit else 'Activate rule'}}</button> {% if edit %}<a href="?tab=rules">Cancel</a>{% endif %}</form></div>
+{% elif tab=='inbox' %}
+<section class="card"><h2>Recent comments</h2><small>Latest 100 · Last import {% if user.synced %}<time>{{user.synced}}</time>{% else %}never{% endif %}</small>
+<input type="search" aria-label="Filter comments" placeholder="Search by username, comment or status">
+{% for c in comments %}<article class="row comment"><div class="between"><b>@{{c.username}}</b><span class="pill">{{c.status}}</span></div><p>{{c.body}}</p><small><time>{{c.ts}}</time></small></article>{% else %}<p>Sync your latest posts to import comments. Imports never trigger replies.</p>{% endfor %}<p hidden id="empty">No matching comments.</p></section>
+{% elif tab=='planner' %}
+<div class="grid"><section class="card"><h2>Schedule</h2>{% for p in posts %}<article class="row"><span class="pill">{{p.status}}</span> <time>{{p.run_at}}</time><p>{{p.caption or p.image_url}}</p><div class="line">{% if p.status=='failed' %}{{action('/posts/'~p.id~'/retry','Retry','Check Instagram first to avoid a duplicate. Retry now?')}}{% endif %}{% if p.status in ('failed','pending','processing') %}{{action('/posts/'~p.id~'/delete','Remove','Remove this post from the queue?')}}{% endif %}</div></article>{% else %}<p>No posts scheduled yet.</p>{% endfor %}</section>
+<form class="card" method="post" action="/schedule" id="schedule">{{csrf()}}<h2>Schedule a photo</h2><label>Public JPEG URL<input name="image_url" type="url" required pattern="https://.+" placeholder="https://…/photo.jpg"></label><label>Caption<textarea name="caption" maxlength="2200"></textarea></label><label>Publish at · local time<input type="datetime-local" required id="date"></label><input type="hidden" name="run_at"><button>Schedule post</button></form></div>
+{% else %}
+<section class="card"><h2>@{{user.username}}</h2><p>Instagram account · {{user.ig_id}}</p><a class="btn" href="/login">Reconnect Instagram</a><p><a href="/privacy">Privacy and data deletion</a></p></section>
+<section class="card"><h2>Delete workspace</h2><p>This permanently removes your rules, scheduled posts, imported data and access token.</p>{{action('/disconnect','Disconnect & delete','Permanently delete this workspace and its data?')}}</section>
+{% endif %}
+</main></div>
+{% endblock %}

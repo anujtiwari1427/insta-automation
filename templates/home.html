@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="wrap">
+<header>{{brand()}}<a href="/privacy">Privacy & data {{icon('arrow-up-right')}}</a></header>
+{% if legal or error %}
+<article class="card legal">
+{% if legal %}<h1>Privacy & deletion</h1><p>Relay stores your Instagram account ID, username, encrypted access token, rules, comments, media links, scheduled content and delivery activity. Incoming messages are encrypted while queued and cleared after processing. Instagram receives the replies and posts you configure.</p><p>Open Account and choose Disconnect & delete to remove workspace data. Remove Relay from Instagram’s connected apps to revoke access. Already published messages and posts remain on Instagram.</p>
+{% else %}<h2>{{error}}</h2>{% endif %}<a href="/" class="btn">Back home</a></article>
+{% else %}
+<div class="hero"><section>
+<small class="eyebrow"><i></i> Instagram automation</small>
+<h1>Turn comments<br>into <em>conversations.</em></h1>
+<p>Send a link by DM, reply to common questions and schedule your next post from one workspace.</p>
+{% if ready %}<a class="btn" href="/login">{{icon('camera')}} Connect Instagram {{icon('arrow-up-right')}}</a><p class="hint">For Instagram Business and Creator accounts</p>
+{% else %}<a class="btn" href="https://github.com/anujtiwari1427/insta-automation#setup">{{icon('settings')}} Set up Instagram {{icon('arrow-up-right')}}</a><p class="hint">Connection pending. Try the example without signing in.</p>{% endif %}
+</section>
+<div class="canvas">
+<div class="between"><small>Interactive preview</small><span class="pill">Example only</span></div>
+<form id="example" class="node"><b>{{icon("message-circle")}} New comment</b><div class="line"><input aria-label="Example comment" value="Can I get the guide?" required maxlength="150"><button aria-label="Test example">{{icon("send")}}</button></div></form>
+<div class="wire"></div><div class="chip">{{icon("zap")}} Keyword · guide</div><div class="wire"></div>
+<div class="node" aria-live="polite"><b>{{icon("mail")}} Private reply</b><p id="sample">Hi @sam, here’s the guide you asked for!</p></div>
+<div class="hint">Change the comment and press send to test the rule.</div>
+</div></div>
+<footer>Relay for Instagram <span>Independent tool · No Instagram password required</span></footer>
+{% endif %}</div>
+{% endblock %}
