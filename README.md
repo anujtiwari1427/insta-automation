@@ -38,3 +38,5 @@ gunicorn app:app --workers 1 --threads 4
 - Times are stored in UTC. The planner displays device time. Analytics count API acknowledgements, not read receipts. Sync is a recent snapshot, not a full historical archive.
 - Tests use temporary SQLite and mocked Instagram responses. Production permissions, hosting, PostgreSQL and real delivery require separate verification.
 - Icons from Lucide. See [license](static/LICENSE.txt).
+
+Vercel processes incoming webhooks immediately and runs a daily fallback for maintenance. Configure the minute scheduler above for timely scheduled posts. Check /health for database connectivity and configuration status. The exposed legacy Meta secret is blocked.

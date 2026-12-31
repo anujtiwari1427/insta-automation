@@ -41,9 +41,15 @@ URL = os.getenv("DATABASE_URL") or (
     "sqlite:////tmp/studio.db" if serverless else "sqlite:///studio.db"
 )
 URL = URL.replace("postgres://", "postgresql://")
+# Block the legacy public credential even when inherited from the hosting project.
+safe_secret = (
+    bool(APP_SECRET)
+    and hashlib.sha256(APP_SECRET.encode()).hexdigest()
+    != "97277f9c8e5459142c080d56e22e87a6457a26c47dfb3bd2da6669a9c45b3b54"
+)
 ready = bool(
     APP_ID
-    and APP_SECRET
+    and safe_secret
     and VERIFY_TOKEN
     and BASE_URL.startswith("https://")
     and len(os.getenv("SECRET_KEY", "")) >= 32
@@ -93,7 +99,9 @@ def init_db():
 
 @app.before_request
 def guard():
-    if request.endpoint in ("static", "home", "legal"):
+    if request.endpoint in (None, "static", "home", "legal", "health") or (
+        request.endpoint == "webhook" and request.method == "GET" and VERIFY_TOKEN
+    ):
         return
     if not ready:
         abort(503, "Complete Instagram and storage setup first.")
@@ -162,6 +170,18 @@ def graph(path, tok=None, method="GET", **kwargs):
         return {
             "error": "No confirmation from Instagram. Check your account before retrying."
         }
+
+
+@app.get("/health")
+def health():
+    database = "pending"
+    if URL.startswith("postgresql"):
+        try:
+            q("select 1")
+            database = "connected"
+        except Exception:
+            database = "unavailable"
+    return jsonify(database=database, configured=ready, meta_secret_ready=safe_secret)
 
 
 @app.get("/")
@@ -512,6 +532,8 @@ def webhook():
                 p=enc(json.dumps(payload)),
                 n=now(),
             )
+    if serverless:
+        process_events()
     return "ok"
 
 
@@ -627,6 +649,11 @@ def work():
             "Error",
             "Interrupted publication. Check Instagram before retrying.",
         )
+    process_events()
+    process_posts()
+
+
+def process_events():
     for e in q("select * from events where state='new' order by ts limit 20"):
         i, r = e["ig_id"], e["ref"]
         if not q(
@@ -649,6 +676,9 @@ def work():
             i=i,
             r=r,
         )
+
+
+def process_posts():
     for p in q(
         "select * from queue where status in ('pending','processing') and run_at<=:n order by run_at limit 5",
         n=now(),
