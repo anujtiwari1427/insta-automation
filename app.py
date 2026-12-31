@@ -56,6 +56,9 @@ ready = bool(
     and len(os.getenv("SECRET_KEY", "")) >= 32
     and (not serverless or (URL.startswith("postgresql") and os.getenv("CRON_SECRET")))
 )
+# Keep SQLAlchemy on the driver installed in requirements.txt.
+if URL.startswith("postgresql://"):
+    URL = URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 eng = create_engine(
     URL,
     connect_args={"check_same_thread": False} if URL.startswith("sqlite") else {},
